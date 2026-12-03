@@ -1,0 +1,77 @@
+=== REAL AWS RUN: nextwork-fetch-data-with-aws-lambda  2026-12-02 20:09 CST  region us-east-1 ===
+AMI (AL2023 latest via SSM): ami-000d209a4fc9822c4
+$ terraform init -input=false -no-color
+Initializing the backend...
+Initializing provider plugins...
+- Finding hashicorp/archive versions matching "~> 2.6"...
+- Finding hashicorp/aws versions matching "~> 5.70"...
+- Finding hashicorp/random versions matching "~> 3.6"...
+- Installing hashicorp/archive v2.8.1...
+- Installed hashicorp/archive v2.8.1 (signed by HashiCorp)
+- Installing hashicorp/aws v5.100.0...
+- Installed hashicorp/aws v5.100.0 (signed by HashiCorp)
+- Installing hashicorp/random v3.9.1...
+- Installed hashicorp/random v3.9.1 (signed by HashiCorp)
+Terraform has created a lock file .terraform.lock.hcl to record the provider
+selections it made above. Include this file in your version control repository
+so that Terraform can guarantee to make the same selections by default when
+you run "terraform init" in the future.
+Terraform has been successfully initialized!
+$ terraform apply -auto-approve -input=false -no-color -var project_tag=nextwork-fetch-data-with-aws-lambda
+aws_iam_role.fn: Creating...
+aws_dynamodb_table.users: Creating...
+aws_iam_role.fn: Creation complete after 0s [id=RetrieveUserData-role]
+aws_iam_role_policy_attachment.logs: Creating...
+aws_iam_role_policy_attachment.logs: Creation complete after 0s [id=RetrieveUserData-role-20261203020918837100000001]
+aws_dynamodb_table.users: Creation complete after 12s [id=UserData]
+aws_iam_role_policy.ddb: Creating...
+aws_lambda_function.fn: Creating...
+aws_iam_role_policy.ddb: Creation complete after 1s [id=RetrieveUserData-role:UserDataGetItemOnly]
+aws_lambda_function.fn: Creation complete after 7s [id=RetrieveUserData]
+Apply complete! Resources: 5 added, 0 changed, 0 destroyed.
+Outputs:
+function_name = "RetrieveUserData"
+role_name = "RetrieveUserData-role"
+table_arn = "arn:aws:dynamodb:us-east-1:<ACCOUNT_ID>:table/UserData"
+$ terraform output -no-color
+function_name = "RetrieveUserData"
+role_name = "RetrieveUserData-role"
+table_arn = "arn:aws:dynamodb:us-east-1:<ACCOUNT_ID>:table/UserData"
+$ python3 checks.py
+PASS: Lambda deployed with nodejs20.x runtime
+PASS: inline policy: only dynamodb:GetItem on the UserData table
+DynamoDB Response: {"Item":{"email":"test@example.com","name":"Test User","userId":"1"},"$metadata":{"httpStatusCode":200,"requestId":"E4H9169RDF8PT40BLKJ412HT3BVV4KQNSO5AEMVJF66Q9ASUAAJG","attempts":1,"totalRetryDelay":0}}
+User data retrieved: { email: 'test@example.com', name: 'Test User', userId: '1' }
+PASS: test event {userId: '1'} returned {"email":"test@example.com","name":"Test User","userId":"1"}
+DynamoDB Response: {"$metadata":{"httpStatusCode":200,"requestId":"ML1JI89F4ATT3KK4DGJGD17DKFVV4KQNSO5AEMVJF66Q9ASUAAJG","attempts":1,"totalRetryDelay":0}}
+No user data found.
+PASS: missing user returns null
+PASS: Node.js handler tests pass against the mocked DynamoDB
+ALL 3 CHECKS PASSED
+$ ./real-extra.sh
+$ aws lambda invoke --function-name RetrieveUserData --payload '{"userId":"1"}'
+200
+response: {"email":"test@example.com","name":"Test User","userId":"1"}
+$ aws lambda invoke --function-name RetrieveUserData --payload '{"userId":"2"}'
+200
+response: null
+=== checks finished 20:09 CST ===
+=== TEARDOWN 2026-12-02 20:09 CST ===
+$ terraform destroy -auto-approve -input=false -no-color -var project_tag=nextwork-fetch-data-with-aws-lambda
+aws_iam_role_policy_attachment.logs: Destroying... [id=RetrieveUserData-role-20261203020918837100000001]
+aws_iam_role_policy.ddb: Destroying... [id=RetrieveUserData-role:UserDataGetItemOnly]
+aws_lambda_function.fn: Destroying... [id=RetrieveUserData]
+aws_iam_role_policy.ddb: Destruction complete after 0s
+aws_iam_role_policy_attachment.logs: Destruction complete after 0s
+aws_lambda_function.fn: Destruction complete after 0s
+aws_iam_role.fn: Destroying... [id=RetrieveUserData-role]
+aws_dynamodb_table.users: Destroying... [id=UserData]
+aws_iam_role.fn: Destruction complete after 0s
+aws_dynamodb_table.users: Destruction complete after 6s
+Destroy complete! Resources: 5 destroyed.
+$ terraform state list   (should be empty)
+$ aws resourcegroupstaggingapi get-resources --tag-filters Key=Project,Values=nextwork-fetch-data-with-aws-lambda
+(the tagging API can still list just-terminated instances/volumes for a while; direct checks below are authoritative)
+$ live EC2 instances / volumes / VPCs tagged Project=nextwork-fetch-data-with-aws-lambda (should be empty)
+=== teardown verified 20:10 CST ===
+$ aws logs delete-log-group --log-group-name /aws/lambda/RetrieveUserData   (auto-created by Lambda on first invoke, not managed by Terraform; deleted 20:11 CST)
